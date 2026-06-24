@@ -1,2 +1,3 @@
 [build]
+  # Static HTML project: publish files from the repository root.
   publish = "."
