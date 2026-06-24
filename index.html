@@ -1,0 +1,788 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>체스 자습 프로그램</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+  <style>
+    :root {
+      --bg: #171a20;
+      --panel: #242a33;
+      --panel-2: #2d3540;
+      --text: #f6f2e8;
+      --muted: #b9c0ca;
+      --accent: #61d394;
+      --danger: #ff6b6b;
+      --light: #e5d4ac;
+      --dark: #6d8054;
+      --move: rgba(97, 211, 148, 0.45);
+      --capture: rgba(255, 107, 107, 0.45);
+      --last: rgba(252, 211, 77, 0.55);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      background:
+        radial-gradient(circle at top left, rgba(97, 211, 148, 0.12), transparent 32rem),
+        linear-gradient(135deg, #13161b, var(--bg));
+      color: var(--text);
+      font-family: Arial, "Malgun Gothic", sans-serif;
+    }
+
+    .app {
+      width: min(1120px, calc(100vw - 28px));
+      display: grid;
+      grid-template-columns: minmax(320px, 680px) minmax(260px, 340px);
+      gap: 22px;
+      align-items: stretch;
+    }
+
+    .board-shell,
+    .side {
+      background: rgba(36, 42, 51, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 8px;
+      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.38);
+    }
+
+    .board-shell {
+      padding: 18px;
+      display: grid;
+      gap: 14px;
+    }
+
+    .topline {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(1.55rem, 3vw, 2.4rem);
+      letter-spacing: 0;
+    }
+
+    .turn-pill {
+      min-width: 104px;
+      padding: 9px 12px;
+      border-radius: 999px;
+      background: #11151b;
+      color: var(--accent);
+      text-align: center;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .board-wrap {
+      position: relative;
+      width: min(100%, 680px);
+      aspect-ratio: 1;
+      margin: 0 auto;
+    }
+
+    .board {
+      width: 100%;
+      height: 100%;
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      grid-template-rows: repeat(8, 1fr);
+      overflow: hidden;
+      border-radius: 8px;
+      border: 7px solid #11151b;
+      user-select: none;
+    }
+
+    .square {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      padding: 0;
+      border: 0;
+      border-radius: 0;
+      display: grid;
+      place-items: center;
+      color: #11151b;
+      font-family: "Segoe UI Symbol", "Apple Color Emoji", "Malgun Gothic", sans-serif;
+      font-size: clamp(2rem, 7.3vw, 4.65rem);
+      line-height: 1;
+      cursor: pointer;
+      transition: filter 0.12s ease, transform 0.12s ease;
+    }
+
+    .square.light {
+      background: var(--light);
+    }
+
+    .square.dark {
+      background: var(--dark);
+    }
+
+    .square.selected {
+      outline: 4px solid var(--accent);
+      outline-offset: -4px;
+    }
+
+    .square.last::before,
+    .square.legal::before,
+    .square.capture::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+
+    .square.last::before {
+      background: var(--last);
+    }
+
+    .square.legal::after {
+      content: "";
+      position: absolute;
+      width: 28%;
+      height: 28%;
+      border-radius: 50%;
+      background: var(--move);
+      pointer-events: none;
+    }
+
+    .square.capture::before {
+      box-shadow: inset 0 0 0 7px var(--capture);
+    }
+
+    .piece {
+      position: relative;
+      z-index: 1;
+      filter: drop-shadow(0 3px 2px rgba(0, 0, 0, 0.38));
+    }
+
+    .piece.white {
+      color: #fffdf4;
+      text-shadow:
+        0 0 1px #11151b,
+        0 2px 4px rgba(0, 0, 0, 0.55);
+    }
+
+    .piece.black {
+      color: #171a20;
+      text-shadow: 0 1px 1px rgba(255, 255, 255, 0.2);
+    }
+
+    .coord {
+      position: absolute;
+      z-index: 2;
+      left: 6px;
+      bottom: 4px;
+      color: rgba(17, 21, 27, 0.66);
+      font-size: 0.7rem;
+      font-weight: 700;
+      pointer-events: none;
+    }
+
+    .side {
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .status {
+      min-height: 96px;
+      padding: 15px;
+      border-radius: 8px;
+      background: #11151b;
+      display: grid;
+      align-content: center;
+      gap: 7px;
+    }
+
+    .status strong {
+      font-size: 1.06rem;
+    }
+
+    .status span {
+      color: var(--muted);
+      line-height: 1.45;
+    }
+
+    .controls,
+    .moves {
+      display: grid;
+      gap: 10px;
+    }
+
+    .row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .review-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+    }
+
+    button,
+    select {
+      width: 100%;
+      height: 42px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 7px;
+      background: var(--panel-2);
+      color: var(--text);
+      font: inherit;
+    }
+
+    button {
+      cursor: pointer;
+      font-weight: 700;
+    }
+
+    button.primary {
+      background: var(--accent);
+      color: #0f1712;
+      border-color: transparent;
+    }
+
+    button:disabled {
+      cursor: wait;
+      opacity: 0.65;
+    }
+
+    .board .square {
+      width: 100%;
+      height: 100%;
+      padding: 0;
+      border: 0;
+      border-radius: 0;
+      color: #11151b;
+      font-family: "Segoe UI Symbol", "Apple Color Emoji", "Malgun Gothic", sans-serif;
+      font-size: clamp(2rem, 7.3vw, 4.65rem);
+      line-height: 1;
+    }
+
+    .board .square.light {
+      background: var(--light);
+    }
+
+    .board .square.dark {
+      background: var(--dark);
+    }
+
+    label {
+      color: var(--muted);
+      font-size: 0.92rem;
+      display: grid;
+      gap: 7px;
+    }
+
+    .moves h2 {
+      margin: 4px 0 0;
+      font-size: 1rem;
+    }
+
+    .move-list {
+      height: 250px;
+      overflow: auto;
+      padding: 10px;
+      border-radius: 8px;
+      background: #11151b;
+      color: var(--muted);
+      font-family: Consolas, monospace;
+      font-size: 0.92rem;
+      line-height: 1.65;
+      white-space: pre-wrap;
+    }
+
+    .thinking {
+      color: #fcd34d;
+    }
+
+    @media (max-width: 860px) {
+      body {
+        align-items: start;
+        padding: 14px 0;
+      }
+
+      .app {
+        grid-template-columns: 1fr;
+      }
+
+      .side {
+        order: -1;
+      }
+
+      .move-list {
+        height: 150px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <section class="board-shell" aria-label="체스판">
+      <div class="topline">
+        <h1>AI 체스</h1>
+        <div class="turn-pill" id="turnPill">내 차례</div>
+      </div>
+      <div class="board-wrap">
+        <div class="board" id="board"></div>
+      </div>
+    </section>
+
+    <aside class="side">
+      <div class="status">
+        <strong id="statusTitle">백으로 시작합니다</strong>
+        <span id="statusText">기물을 클릭한 뒤 이동할 칸을 선택하세요.</span>
+      </div>
+
+      <div class="controls">
+        <label>
+          내 색상
+          <select id="playerColor">
+            <option value="w" selected>백으로 두기</option>
+            <option value="b">흑으로 두기</option>
+          </select>
+        </label>
+        <label>
+          AI 난이도
+          <select id="difficulty">
+            <option value="1">쉬움</option>
+            <option value="2" selected>보통</option>
+            <option value="3">어려움</option>
+            <option value="4">지옥</option>
+          </select>
+        </label>
+        <div class="row">
+          <button class="primary" id="newGame">새 게임</button>
+          <button id="undo">한 수 무르기</button>
+        </div>
+        <div class="review-row">
+          <button id="reviewPrev">◀</button>
+          <button id="reviewToggle">복기</button>
+          <button id="reviewNext">▶</button>
+        </div>
+      </div>
+
+      <div class="moves">
+        <h2>기보</h2>
+        <div class="move-list" id="moveList">아직 둔 수가 없습니다.</div>
+      </div>
+    </aside>
+  </main>
+
+  <script>
+    const game = new Chess();
+    const boardEl = document.getElementById("board");
+    const statusTitle = document.getElementById("statusTitle");
+    const statusText = document.getElementById("statusText");
+    const turnPill = document.getElementById("turnPill");
+    const playerColorEl = document.getElementById("playerColor");
+    const difficultyEl = document.getElementById("difficulty");
+    const moveList = document.getElementById("moveList");
+    const undoBtn = document.getElementById("undo");
+    const newGameBtn = document.getElementById("newGame");
+    const reviewToggleBtn = document.getElementById("reviewToggle");
+    const reviewPrevBtn = document.getElementById("reviewPrev");
+    const reviewNextBtn = document.getElementById("reviewNext");
+
+    const pieceSymbols = {
+      wp: "♙", wn: "♘", wb: "♗", wr: "♖", wq: "♕", wk: "♔",
+      bp: "♟", bn: "♞", bb: "♝", br: "♜", bq: "♛", bk: "♚"
+    };
+
+    const pieceValue = {
+      p: 100,
+      n: 320,
+      b: 330,
+      r: 500,
+      q: 900,
+      k: 20000
+    };
+
+    const centerBonus = {
+      a: 0, b: 4, c: 8, d: 12, e: 12, f: 8, g: 4, h: 0
+    };
+
+    let selectedSquare = null;
+    let legalTargets = [];
+    let lastMove = null;
+    let aiThinking = false;
+    let playerColor = "w";
+    let aiColor = "b";
+    let reviewMode = false;
+    let reviewIndex = 0;
+    let reviewGame = new Chess();
+
+    function activeGame() {
+      return reviewMode ? reviewGame : game;
+    }
+
+    function renderBoard() {
+      boardEl.innerHTML = "";
+      const displayGame = activeGame();
+      const position = displayGame.board();
+      const legalSet = new Set(legalTargets.map(move => move.to));
+      const captureSet = new Set(legalTargets.filter(move => move.flags.includes("c") || move.flags.includes("e")).map(move => move.to));
+      const ranks = playerColor === "w" ? [8, 7, 6, 5, 4, 3, 2, 1] : [1, 2, 3, 4, 5, 6, 7, 8];
+      const files = playerColor === "w" ? ["a", "b", "c", "d", "e", "f", "g", "h"] : ["h", "g", "f", "e", "d", "c", "b", "a"];
+
+      for (let row = 0; row < 8; row += 1) {
+        for (let col = 0; col < 8; col += 1) {
+          const file = files[col];
+          const rank = ranks[row];
+          const squareName = `${file}${rank}`;
+          const square = document.createElement("button");
+          const boardRow = 8 - rank;
+          const boardCol = "abcdefgh".indexOf(file);
+          const piece = position[boardRow][boardCol];
+
+          square.type = "button";
+          square.className = `square ${(boardRow + boardCol) % 2 === 0 ? "light" : "dark"}`;
+          square.dataset.square = squareName;
+          square.setAttribute("aria-label", squareName);
+
+          if (squareName === selectedSquare) square.classList.add("selected");
+          if (lastMove && (squareName === lastMove.from || squareName === lastMove.to)) square.classList.add("last");
+          if (legalSet.has(squareName)) square.classList.add(captureSet.has(squareName) ? "capture" : "legal");
+
+          if (piece) {
+            const pieceEl = document.createElement("span");
+            pieceEl.className = `piece ${piece.color === "w" ? "white" : "black"}`;
+            pieceEl.textContent = pieceSymbols[piece.color + piece.type];
+            square.appendChild(pieceEl);
+          }
+
+          if (col === 0 || rank === 1) {
+            const coord = document.createElement("span");
+            coord.className = "coord";
+            coord.textContent = col === 0 ? rank : file;
+            square.appendChild(coord);
+          }
+
+          square.addEventListener("click", () => handleSquareClick(squareName));
+          boardEl.appendChild(square);
+        }
+      }
+
+      renderStatus();
+      renderMoves();
+      setControlsDisabled(aiThinking);
+    }
+
+    function handleSquareClick(square) {
+      if (reviewMode || aiThinking || game.game_over() || game.turn() !== playerColor) return;
+
+      const clickedPiece = game.get(square);
+
+      if (selectedSquare && legalTargets.some(move => move.to === square)) {
+        const move = game.move({ from: selectedSquare, to: square, promotion: "q" });
+        if (move) {
+          lastMove = move;
+          selectedSquare = null;
+          legalTargets = [];
+          renderBoard();
+          if (!game.game_over()) setTimeout(makeAiMove, 280);
+        }
+        return;
+      }
+
+      if (clickedPiece && clickedPiece.color === playerColor) {
+        selectedSquare = square;
+        legalTargets = game.moves({ square, verbose: true });
+      } else {
+        selectedSquare = null;
+        legalTargets = [];
+      }
+
+      renderBoard();
+    }
+
+    function makeAiMove() {
+      if (reviewMode || game.game_over() || game.turn() !== aiColor) return;
+      aiThinking = true;
+      setControlsDisabled(true);
+      renderStatus("AI가 생각 중입니다", `${aiColor === "w" ? "백" : "흑"} 기물이 가장 괜찮은 수를 계산하고 있어요.`);
+
+      setTimeout(() => {
+        const depth = Number(difficultyEl.value);
+        const move = findBestMove(depth);
+        if (move) {
+          lastMove = game.move(move);
+        }
+        aiThinking = false;
+        setControlsDisabled(false);
+        renderBoard();
+      }, 80);
+    }
+
+    function findBestMove(depth) {
+      const moves = orderMoves(game.moves({ verbose: true }));
+      let bestMove = moves[0];
+      let bestScore = aiColor === "w" ? -Infinity : Infinity;
+
+      for (const move of moves) {
+        game.move(move);
+        const score = minimax(depth - 1, -Infinity, Infinity, game.turn() === "w");
+        game.undo();
+        if (aiColor === "w" ? score > bestScore : score < bestScore) {
+          bestScore = score;
+          bestMove = move;
+        }
+      }
+
+      return bestMove;
+    }
+
+    function minimax(depth, alpha, beta, maximizingWhite) {
+      if (depth === 0 || game.game_over()) return evaluatePosition();
+
+      const moves = orderMoves(game.moves({ verbose: true }));
+
+      if (maximizingWhite) {
+        let best = -Infinity;
+        for (const move of moves) {
+          game.move(move);
+          best = Math.max(best, minimax(depth - 1, alpha, beta, false));
+          game.undo();
+          alpha = Math.max(alpha, best);
+          if (beta <= alpha) break;
+        }
+        return best;
+      }
+
+      let best = Infinity;
+      for (const move of moves) {
+        game.move(move);
+        best = Math.min(best, minimax(depth - 1, alpha, beta, true));
+        game.undo();
+        beta = Math.min(beta, best);
+        if (beta <= alpha) break;
+      }
+      return best;
+    }
+
+    function evaluatePosition() {
+      if (game.in_checkmate()) return game.turn() === "w" ? -999999 : 999999;
+      if (game.in_draw()) return 0;
+
+      let score = 0;
+      const board = game.board();
+
+      for (let row = 0; row < 8; row += 1) {
+        for (let col = 0; col < 8; col += 1) {
+          const piece = board[row][col];
+          if (!piece) continue;
+          const file = "abcdefgh"[col];
+          const rank = 8 - row;
+          const advancement = piece.color === "w" ? rank - 2 : 7 - rank;
+          const positional = centerBonus[file] + Math.max(0, advancement) * (piece.type === "p" ? 5 : 1);
+          const value = pieceValue[piece.type] + positional;
+          score += piece.color === "w" ? value : -value;
+        }
+      }
+
+      if (game.in_check()) score += game.turn() === "b" ? 35 : -35;
+      return score;
+    }
+
+    function orderMoves(moves) {
+      return moves.sort((a, b) => moveScore(b) - moveScore(a));
+    }
+
+    function moveScore(move) {
+      let score = 0;
+      if (move.captured) score += (pieceValue[move.captured] || 0) - (pieceValue[move.piece] || 0) / 10;
+      if (move.promotion) score += pieceValue[move.promotion] || 0;
+      if (move.san.includes("+")) score += 30;
+      if (move.san.includes("#")) score += 100000;
+      return score;
+    }
+
+    function renderStatus(forcedTitle, forcedText) {
+      if (forcedTitle && forcedText) {
+        statusTitle.textContent = forcedTitle;
+        statusText.textContent = forcedText;
+        turnPill.textContent = "계산 중";
+        turnPill.classList.add("thinking");
+        return;
+      }
+
+      turnPill.classList.remove("thinking");
+
+      if (reviewMode) {
+        const total = game.history().length;
+        statusTitle.textContent = `복기 중 ${reviewIndex}/${total}`;
+        statusText.textContent = total
+          ? "이전/다음 버튼으로 대국 흐름을 한 수씩 확인할 수 있습니다."
+          : "복기할 수가 아직 없습니다.";
+        turnPill.textContent = "복기";
+        return;
+      }
+
+      if (game.in_checkmate()) {
+        const winner = game.turn() === "w" ? "b" : "w";
+        const playerWon = winner === playerColor;
+        statusTitle.textContent = playerWon ? "체크메이트, 승리!" : "체크메이트, 패배";
+        statusText.textContent = playerWon ? "깔끔하게 마무리했습니다." : "새 게임으로 다시 도전해볼 수 있어요.";
+        turnPill.textContent = "종료";
+        return;
+      }
+
+      if (game.in_draw()) {
+        statusTitle.textContent = "무승부";
+        statusText.textContent = "스테일메이트, 반복, 50수 규칙 중 하나로 게임이 끝났습니다.";
+        turnPill.textContent = "종료";
+        return;
+      }
+
+      const isPlayerTurn = game.turn() === playerColor;
+      statusTitle.textContent = isPlayerTurn ? "내 차례입니다" : "AI 차례입니다";
+      statusText.textContent = game.in_check()
+        ? "체크 상태입니다. 왕을 안전하게 만들어야 합니다."
+        : isPlayerTurn
+          ? `${playerColor === "w" ? "흰" : "검은"} 기물을 움직여 체크메이트를 노려보세요.`
+          : "AI가 둘 차례입니다.";
+      turnPill.textContent = isPlayerTurn ? "내 차례" : "AI 차례";
+    }
+
+    function renderMoves() {
+      const history = game.history();
+      if (!history.length) {
+        moveList.textContent = "아직 둔 수가 없습니다.";
+        return;
+      }
+
+      const lines = [];
+      for (let i = 0; i < history.length; i += 2) {
+        const whiteMoveNumber = i + 1;
+        const blackMoveNumber = i + 2;
+        const whiteMark = reviewMode && reviewIndex === whiteMoveNumber ? "▶ " : "";
+        const blackMark = reviewMode && reviewIndex === blackMoveNumber ? "▶ " : "";
+        lines.push(`${Math.floor(i / 2) + 1}. ${whiteMark}${history[i]}${history[i + 1] ? "   " + blackMark + history[i + 1] : ""}`);
+      }
+      moveList.textContent = lines.join("\n");
+      moveList.scrollTop = moveList.scrollHeight;
+    }
+
+    function setControlsDisabled(disabled) {
+      playerColorEl.disabled = disabled || game.history().length > 0;
+      difficultyEl.disabled = disabled;
+      undoBtn.disabled = disabled;
+      newGameBtn.disabled = disabled;
+      reviewToggleBtn.disabled = disabled;
+      reviewPrevBtn.disabled = disabled || !reviewMode || reviewIndex === 0;
+      reviewNextBtn.disabled = disabled || !reviewMode || reviewIndex === game.history().length;
+    }
+
+    function clearSelection() {
+      selectedSquare = null;
+      legalTargets = [];
+    }
+
+    function startNewGame() {
+      game.reset();
+      reviewGame.reset();
+      playerColor = playerColorEl.value;
+      aiColor = playerColor === "w" ? "b" : "w";
+      reviewMode = false;
+      reviewIndex = 0;
+      reviewToggleBtn.textContent = "복기";
+      clearSelection();
+      lastMove = null;
+      aiThinking = false;
+      setControlsDisabled(false);
+      renderBoard();
+
+      if (aiColor === "w") {
+        setTimeout(makeAiMove, 280);
+      }
+    }
+
+    function rebuildReviewPosition() {
+      reviewGame.reset();
+      const history = game.history();
+      let reviewLastMove = null;
+
+      for (let i = 0; i < reviewIndex; i += 1) {
+        reviewLastMove = reviewGame.move(history[i]);
+      }
+
+      lastMove = reviewLastMove;
+    }
+
+    function enterReviewMode() {
+      if (aiThinking) return;
+      reviewMode = true;
+      reviewIndex = 0;
+      clearSelection();
+      rebuildReviewPosition();
+      reviewToggleBtn.textContent = "실전";
+      renderBoard();
+    }
+
+    function exitReviewMode() {
+      reviewMode = false;
+      reviewIndex = 0;
+      clearSelection();
+      lastMove = null;
+      reviewToggleBtn.textContent = "복기";
+      renderBoard();
+    }
+
+    newGameBtn.addEventListener("click", startNewGame);
+
+    undoBtn.addEventListener("click", () => {
+      if (aiThinking || reviewMode) return;
+      game.undo();
+      game.undo();
+      clearSelection();
+      lastMove = null;
+      renderBoard();
+
+      if (game.history().length && !game.game_over() && game.turn() === aiColor) {
+        setTimeout(makeAiMove, 280);
+      }
+    });
+
+    playerColorEl.addEventListener("change", () => {
+      if (game.history().length) return;
+      startNewGame();
+    });
+
+    reviewToggleBtn.addEventListener("click", () => {
+      if (reviewMode) {
+        exitReviewMode();
+      } else {
+        enterReviewMode();
+      }
+    });
+
+    reviewPrevBtn.addEventListener("click", () => {
+      if (!reviewMode || reviewIndex === 0) return;
+      reviewIndex -= 1;
+      rebuildReviewPosition();
+      renderBoard();
+    });
+
+    reviewNextBtn.addEventListener("click", () => {
+      if (!reviewMode || reviewIndex >= game.history().length) return;
+      reviewIndex += 1;
+      rebuildReviewPosition();
+      renderBoard();
+    });
+
+    renderBoard();
+  </script>
+</body>
+</html>
